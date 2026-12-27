@@ -67,6 +67,7 @@ public class MainActivity extends Activity {
         TextView status = text("", 16, "#AAAAAA");
         TextView speed = text("", 54, "#00E676");
         HudService.ui = () -> { status.setText(HudService.status); speed.setText(HudService.speed); };
+        button("BẢN ĐỒ / TỐC ĐỘ / KM", "#F57F17", () -> startActivity(new Intent(this, MapActivity.class)));
         button("KẾT NỐI HUD", "#2E7D32", this::connect);
         button("NGẮT KẾT NỐI", "#C62828", () -> stopService(new Intent(this, HudService.class)));
         toggle("Tự động kết nối lại", "auto");
@@ -99,6 +100,7 @@ public class MainActivity extends Activity {
 
         page = pages[2];
         perm = text("", 15, "#FFCA28");
+        text("App không gửi thông tin của bạn về máy chủ nào. Thông báo chỉ chuyển sang HUD qua Bluetooth.", 13, "#AAAAAA");
         toggle("Đẩy thông báo Zalo, SMS, cuộc gọi", "noti");
         toggle("Đẩy chỉ đường Google Maps", "nav");
         button("CẤP QUYỀN ĐỌC THÔNG BÁO", "#455A64", () ->
