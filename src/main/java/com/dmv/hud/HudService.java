@@ -10,7 +10,6 @@ import android.content.pm.ServiceInfo;
 import android.location.*;
 import android.os.*;
 import java.nio.charset.StandardCharsets;
-import java.text.SimpleDateFormat;
 import java.util.*;
 
 @SuppressLint("MissingPermission")
@@ -21,6 +20,7 @@ public class HudService extends Service implements LocationListener {
     static String status = "Chưa kết nối", speed = "-- km/h";
     static Runnable ui;
     private static int kmhNow, dir, dist;
+    private static long fixAt, testUntil;
     private static String road = "";
 
     private final Handler h = new Handler(Looper.getMainLooper());
@@ -34,28 +34,47 @@ public class HudService extends Service implements LocationListener {
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences("hud", MODE_PRIVATE); }
 
     static void send(String cmd) {
+        if (cmd.startsWith("SPD:45;")) {   // nút Test tốc độ: giữ 45 trong 5 giây
+            testUntil = SystemClock.elapsedRealtime() + 5000;
+            frame();
+            return;
+        }
         HudService s = self;
         if (s != null) s.h.post(() -> s.enqueue(cmd));
     }
 
-    // DIR: 0 không, 1 trái, 2 phải, 3 quay đầu, 4 thẳng
     static void frame() {
-        send("SPD:" + kmhNow + ";DIR:" + dir + ";DIST:" + dist + ";RD:" + road);
+        HudService s = self;
+        if (s != null) s.h.post(s::sendFrame);
     }
+
+    // DIR của HUD v1.7: 0 thẳng, 1 trái, 2 phải, 3 quay đầu
+    private void sendFrame() {
+        long now = SystemClock.elapsedRealtime();
+        int v = now < testUntil ? 45 : (now - fixAt < 3000 ? kmhNow : 0);
+        enqueue("SPD:" + v + ";DIR:" + dir + ";DIST:" + dist
+                + ";RD:" + (road.isEmpty() ? "READY" : road));
+    }
+
+    private final Runnable beat = new Runnable() {
+        public void run() {
+            sendFrame();
+            h.postDelayed(this, 1000);
+        }
+    };
 
     static void nav(String title, String body) {
         String all = (title + " " + body).toLowerCase(Locale.ROOT);
         dir = all.contains("quay dau") || all.contains("u-turn") ? 3
-                : all.contains("re phai") || all.contains("turn right") ? 2
-                : all.contains("re trai") || all.contains("turn left") ? 1
-                : all.contains("di thang") || all.contains("straight") ? 4 : 0;
+                : all.contains("re phai") || all.contains("chech sang phai") || all.contains("turn right") ? 2
+                : all.contains("re trai") || all.contains("chech sang trai") || all.contains("turn left") ? 1 : 0;
         java.util.regex.Matcher m = java.util.regex.Pattern
                 .compile("(\\d+(?:[.,]\\d+)?) ?(km|m)\\b").matcher(all);
         dist = 0;
         if (m.find()) dist = Math.round(Float.parseFloat(m.group(1).replace(',', '.'))
                 * (m.group(2).equals("km") ? 1000 : 1));
         String r = (body.isEmpty() ? title : body).replace(';', ',').replace(':', '-');
-        road = r.length() > 28 ? r.substring(0, 28) : r;
+        road = r.length() > 20 ? r.substring(0, 20) : r;
         frame();
     }
 
@@ -172,8 +191,8 @@ public class HudService extends Service implements LocationListener {
                 if (rx == null) { show("Thiết bị không đúng dịch vụ"); g.disconnect(); return; }
                 prefs(HudService.this).edit().putString("mac", g.getDevice().getAddress()).apply();
                 show("Đã kết nối DMV-HUD");
-                enqueue("TIME|" + new SimpleDateFormat("HH:mm:ss", Locale.US).format(new Date()));
-                enqueue("BRT|" + prefs(HudService.this).getInt("brt", 80));
+                h.removeCallbacks(beat);
+                beat.run();
             });
         }
         @Override public void onCharacteristicWrite(BluetoothGatt g, BluetoothGattCharacteristic c, int st) {
@@ -205,10 +224,11 @@ public class HudService extends Service implements LocationListener {
         }
         writing = ok;
         if (ok) queue.poll();
-        if (!ok) h.postDelayed(this::next, 200);
+        else h.postDelayed(this::next, 200);
     }
 
     private void closeGatt() {
+        h.removeCallbacks(beat);
         if (gatt != null) gatt.close();
         gatt = null;
         rx = null;
@@ -223,10 +243,9 @@ public class HudService extends Service implements LocationListener {
     @Override public void onLocationChanged(Location l) {
         if (!l.hasSpeed()) return;
         int kmh = Math.round(l.getSpeed() * 3.6f);
-        if (kmh < 3) kmh = 0;
-        speed = kmh + " km/h";
-        kmhNow = kmh;
-        frame();
+        kmhNow = kmh < 3 ? 0 : kmh;
+        fixAt = SystemClock.elapsedRealtime();
+        speed = kmhNow + " km/h";
         refresh();
     }
     @Override public void onProviderEnabled(String p) {}
