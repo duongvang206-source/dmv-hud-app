@@ -68,7 +68,8 @@ public class MainActivity extends Activity {
         TextView speed = text("", 54, "#00E676");
         HudService.ui = () -> { status.setText(HudService.status); speed.setText(HudService.speed); };
         button("BẢN ĐỒ / TỐC ĐỘ / KM", "#F57F17", () -> startActivity(new Intent(this, MapActivity.class)));
-        button("KẾT NỐI HUD", "#2E7D32", this::connect);
+            button("TÌM ĐƯỜNG (GOOGLE MAPS)", "#1565C0", () ->
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q="))));    button("KẾT NỐI HUD", "#2E7D32", this::connect);
         button("NGẮT KẾT NỐI", "#C62828", () -> stopService(new Intent(this, HudService.class)));
         toggle("Tự động kết nối lại", "auto");
         button("GHÉP HUD KHÁC", "#455A64", () -> {
